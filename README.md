@@ -1,85 +1,89 @@
-﻿# Stroke Prediction Pipeline y Web App
+# Predicción de riesgo de ACV
 
-Proyecto final: prediccion de riesgo de derrame cerebral usando el dataset `HealthAnalytics.csv`. Incluye notebook de analisis/modelado y web app en Streamlit.
+Análisis de datos y modelo de clasificación que estima el riesgo de accidente cerebrovascular (ACV) a partir de datos clínicos y hábitos, con una aplicación web en Streamlit.
 
-## 1. Business Understanding
-- Problema: priorizar a pacientes con mayor riesgo de derrame cerebral para intervencion temprana.
-- Objetivo del modelo: estimar probabilidad de `stroke` (0/1) a partir de variables clinicas y de estilo de vida; clasificar alto/bajo riesgo con umbral 0.2 para ganar sensibilidad.
-- Variables relevantes: edad, glucosa promedio, BMI, hipertension, enfermedad cardiaca, genero, estado civil, tipo de trabajo, residencia, tabaquismo. La variable objetivo es `stroke`.
-- Enfoque predictivo: modelo supervisado binario, usando pipeline reproducible. Se prioriza recall sobre precision para minimizar falsos negativos.
+> **Proyecto universitario con fines académicos.** El resultado no es un diagnóstico y no debe usarse para tomar decisiones de salud.
 
-## 2. Analisis Exploratorio de Datos (EDA)
-- Dataset: `HealthAnalytics.csv` (2.6 MB), 12 columnas: id, 10 features, objetivo `stroke`.
-- Limpieza: separador `;`, nulos en `bmi` y algunas categoricas; duplicados revisados; balance de clase desbalanceado (stroke minoritario).
-- Tratamiento de nulos/outliers: imputacion posterior (mediana en numericas, moda en categoricas); deteccion de outliers en edad/glucosa/BMI con IQR.
-- Codificacion: categoricas preparadas para one-hot. Valores vacios tratados como NaN.
-- Visualizaciones: histogramas de numericas, boxplot BMI, conteo de clase, conteos de categoricas. Conclusiones: desbalance fuerte de clase, BMI con outliers, glucosa y edad distribuciones sesgadas.
+![Aplicación con el formulario y el puntaje del modelo](docs/app.png)
 
-## 3. Preparacion de Datos
-- Separacion de features: numericas (`age`, `avg_glucose_level`, `bmi`, `hypertension`, `heart_disease`) y categoricas (`gender`, `ever_married`, `work_type`, `Residence_type`, `smoking_status`).
-- Pipeline de preprocesado (sklearn):
-  - Numericas: `SimpleImputer(median)` + `StandardScaler`.
-  - Categoricas: `SimpleImputer(most_frequent)` + `OneHotEncoder(handle_unknown='ignore')`.
-- Division train/test: `train_test_split(test_size=0.2, stratify=y, random_state=42)`.
-- Balanceo: uso de `class_weight='balanced'` (compute_class_weight) para el clasificador.
+## Qué hace
 
-## 4. Modelado y comparacion de algoritmos
-Modelos entrenados en el notebook (`StrokePipeline.ipynb`):
-- Logistic Regression (max_iter=1000, class_weight balanceado).
-- RandomForestClassifier (300 estimadores, class_weight balanceado, random_state=42).
-- GradientBoostingClassifier (random_state=42).
+- El notebook `StrokePipeline.ipynb` explora los datos, prepara las variables y compara tres modelos.
+- La aplicación `app.py` entrena el modelo elegido al arrancar, recibe diez variables y muestra un puntaje, la clasificación y las métricas de validación.
 
-Comparacion: se calculan Accuracy, Precision, Recall, F1, ROC-AUC sobre el set de prueba. Se elige Logistic por mejor ROC-AUC y F1, ademas de interpretabilidad y menor costo computacional. Se ajusta umbral a 0.2 para mejorar recall.
+## Stack
 
-## 5. Evaluacion y metricas
-- Metricas por modelo se reportan en el notebook (muestra confusion matrix y classification_report).
-- Para el modelo seleccionado (Logistic + umbral 0.2): se reportan Accuracy, Precision, Recall, F1, ROC-AUC. El umbral mas bajo prioriza capturar positivos (menor falsos negativos) alineado al objetivo de negocio.
-- La web app muestra estas metricas al arrancar (hold-out 20%).
+Python 3.11, pandas, NumPy, scikit-learn, Streamlit, Matplotlib, Seaborn y pytest.
 
-## 6. Comunicacion ejecutiva
-- Hallazgos clave: fuerte desbalance de clase; modelo logistico con reponderacion y umbral bajo mejora recall; variables mas informativas esperadas: edad, glucosa, BMI, hipertension, enfermedad cardiaca.
-- Valor: permite triage rapido de riesgo para enfocar recursos clinicos; configurable el umbral segun politica de negocio.
-- Recomendaciones: monitorear performance con datos recientes; ajustar umbral segun capacidad operativa; explorar modelos adicionales (XGBoost/LightGBM) y calibracion de probabilidades.
-- Demostracion: web app en Streamlit operativa (ver seccion Web app).
+## Datos
 
-## 7. Notebook (EDA/Modelado)
-- Archivo: `StrokePipeline.ipynb`.
-- Secciones: imports/config; carga de datos; EDA (nulos, duplicados, balance, estadisticos, plots); separacion num/cat; pipeline de preprocesado; split; entrenamiento de 3 modelos; comparacion de metricas; ajuste de umbral; metricas finales y curva precision-recall.
-- Reproducibilidad: semilla 42; dataset local; dependencias en README; celdas limpias sin errores.
+`HealthAnalytics.csv` tiene 43.400 registros y 12 columnas: un identificador, diez variables y el objetivo `stroke`. No incluye nombres ni datos de contacto.
 
-## 8. Web app (Streamlit)
-Requisitos: Python 3.11+ (en 3.14 pyarrow no tiene wheels), venv activo en esta carpeta.
+- Solo el 1,8 % de los registros es positivo.
+- Faltan 13.292 valores en tabaquismo y 1.462 en IMC, además de unos pocos en género y enfermedad cardíaca.
 
-1) Instala dependencias de la app:
+**Origen.** Es la versión ampliada de un conjunto público de Kaggle: contiene los 5.110 registros del [Stroke Prediction Dataset](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset), con los mismos identificadores. Los derechos son de sus autores; conviene revisar sus condiciones antes de reutilizarlo.
+
+## Decisiones
+
+- **Un solo pipeline.** Imputación, escalado, codificación y modelo van juntos en un `Pipeline` de scikit-learn. Se ajusta solo con los datos de entrenamiento y evita filtrar información de la prueba.
+- **Pesos de clase.** Con tan pocos positivos, un modelo sin ajuste acierta mucho y no detecta casi ningún caso. La regresión logística usa pesos balanceados.
+- **Regresión logística.** Tuvo el mejor F1 y un ROC-AUC casi igual al de Gradient Boosting; además es rápida y fácil de interpretar.
+- **Umbral de 0,2.** Prioriza no dejar pasar casos positivos, a cambio de más falsas alarmas.
+
+## Resultados
+
+Prueba con el 20 % de los datos (8.680 registros, 157 positivos), división estratificada y semilla 42.
+
+| Modelo | Umbral | Exactitud | Precisión | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|---|
+| Regresión logística | 0,5 | 0,744 | 0,054 | 0,803 | 0,102 | 0,840 |
+| Gradient Boosting | 0,5 | 0,981 | 0,167 | 0,006 | 0,012 | 0,839 |
+| Random Forest | 0,5 | 0,977 | 0,045 | 0,013 | 0,020 | 0,800 |
+| **Regresión logística (elegida)** | **0,2** | **0,493** | **0,033** | **0,955** | **0,064** | **0,840** |
+
+Con el umbral de 0,2 el modelo detecta 150 de los 157 casos y deja pasar 7. También marca como alto riesgo a 4.391 personas sin ACV: de cada 100 alertas, unas 3 son correctas.
+
+## Cómo ejecutarlo
+
 ```bash
-python -m pip install --upgrade pip
-python -m pip install streamlit pandas numpy scikit-learn
-```
-2) Ejecuta la app desde este directorio:
-```bash
+python3.11 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 streamlit run app.py
 ```
-3) Abre la URL que muestra (ej. http://localhost:8501) y usa el formulario.
 
-Que hace la app:
-- Carga `HealthAnalytics.csv` y entrena al arrancar el mismo pipeline del notebook (imputacion, escalado, one-hot, LogisticRegression con pesos balanceados).
-- Usa umbral 0.2 para clasificar alto/bajo riesgo.
-- Permite ingresar las 10 variables (edad, glucosa, BMI, hipertension, enfermedad cardiaca, genero, estado civil, trabajo, residencia, tabaquismo).
-- Muestra probabilidad estimada, clasificacion, metricas de validacion (hold-out 20%) y los pesos de clase.
+La aplicación abre en `http://localhost:8501`.
 
-## 9. Archivos del proyecto
-- `app.py`: web app Streamlit con pipeline y formulario.
-- `StrokePipeline.ipynb`: notebook EDA/modelado/evaluacion.
-- `HealthAnalytics.csv`: dataset.
-- `README.md`: esta documentacion.
-- `.gitignore`: excluye `venv/`, `venv311/`, caches y config local.
+Para volver a ejecutar el notebook:
 
-## 10. Flujo de trabajo reproducible
-- Clonar el repo; crear venv (Python 3.11+); instalar dependencias; ejecutar notebook o app.
-- Para ajustar el modelo: editar el notebook (nuevos modelos/tuning) y, si se desea, exportar `best_model.joblib` para servirlo.
-- Para cambiar el umbral: modificar `THRESHOLD` en `app.py`.
+```bash
+pip install -r requirements-dev.txt
+jupyter nbconvert --to notebook --execute --inplace StrokePipeline.ipynb
+```
 
-## 11. Consideraciones finales
-- Desbalance de clase: se uso class_weight; explorar SMOTE/undersampling si el negocio lo requiere.
-- Seguridad y privacidad: los datos deben cumplir con regulaciones locales; este repo usa datos de ejemplo.
-- Deploy: Streamlit local; para produccion, subir a Streamlit Cloud o contenedorizar.
+## Pruebas
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Son 4 pruebas sobre la aplicación: el aviso académico, un perfil de bajo riesgo, uno de alto riesgo y la entrada con datos desconocidos.
+
+## Estructura
+
+```text
+├── app.py                  aplicación en Streamlit
+├── StrokePipeline.ipynb    exploración, modelos y evaluación
+├── HealthAnalytics.csv     datos
+├── tests/test_app.py       pruebas de la aplicación
+├── requirements.txt        dependencias de la aplicación
+└── requirements-dev.txt    dependencias del notebook y las pruebas
+```
+
+## Alcance
+
+- El puntaje no es una probabilidad clínica: los pesos de clase elevan los valores y el modelo no está calibrado.
+- El umbral se eligió mirando el mismo conjunto de prueba. Una evaluación más estricta usaría validación cruzada o un tercer conjunto.
+- No tiene validación clínica y se ejecuta en local.
