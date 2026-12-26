@@ -1,4 +1,4 @@
-﻿# Streamlit app for stroke risk prediction
+# Streamlit app for stroke risk prediction
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -12,11 +12,14 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.utils.class_weight import compute_class_weight
 
 THRESHOLD = 0.2
+DISCLAIMER = (
+    "Proyecto académico. El resultado no es un diagnóstico ni reemplaza la valoración de un profesional de la salud."
+)
 NUM_COLS = ["age", "avg_glucose_level", "bmi", "hypertension", "heart_disease"]
 CAT_COLS = ["gender", "ever_married", "work_type", "Residence_type", "smoking_status"]
 
 # page_title es el nombre correcto del parámetro en set_page_config
-st.set_page_config(page_title="Prediccion de riesgo de derrame cerebral", layout="centered")
+st.set_page_config(page_title="Predicción de riesgo de derrame cerebral", layout="centered")
 
 
 @st.cache_data(show_spinner=False)
@@ -84,12 +87,12 @@ def patient_form():
         )
 
         c3, c4 = st.columns(2)
-        bmi = c3.number_input("BMI (0 si es desconocido)", min_value=0.0, max_value=80.0, value=26.0, step=0.1)
-        hypertension = c4.selectbox("Hipertension diagnosticada", ["No", "Si"], index=0)
+        bmi = c3.number_input("IMC (0 si es desconocido)", min_value=0.0, max_value=80.0, value=26.0, step=0.1)
+        hypertension = c4.selectbox("Hipertensión diagnosticada", ["No", "Sí"], index=0)
 
         c5, c6 = st.columns(2)
-        heart = c5.selectbox("Enfermedad cardiaca", ["No", "Si"], index=0)
-        gender = c6.selectbox("Genero", ["Male", "Female", "Other"], index=0)
+        heart = c5.selectbox("Enfermedad cardíaca", ["No", "Sí"], index=0)
+        gender = c6.selectbox("Género", ["Male", "Female", "Other"], index=0)
 
         c7, c8 = st.columns(2)
         married = c7.selectbox("Alguna vez casado/a", ["No", "Yes"], index=1)
@@ -113,20 +116,22 @@ def patient_form():
         "age": age,
         "avg_glucose_level": glucose,
         "bmi": np.nan if bmi == 0 else bmi,
-        "hypertension": 1 if hypertension == "Si" else 0,
-        "heart_disease": 1 if heart == "Si" else 0,
+        "hypertension": 1 if hypertension == "Sí" else 0,
+        "heart_disease": 1 if heart == "Sí" else 0,
         "gender": gender,
         "ever_married": married,
         "work_type": work,
         "Residence_type": residence,
-        "smoking_status": smoking,
+        # "Unknown" no existe en el dataset: se trata como nulo y se imputa igual que en el entrenamiento
+        "smoking_status": np.nan if smoking == "Unknown" else smoking,
     }
     return sample, submitted
 
 
 def main():
-    st.title("Prediccion de riesgo de derrame cerebral")
-    st.caption("Pipeline: imputacion, escalado, codificacion y Logistic Regression con umbral ajustado.")
+    st.title("Predicción de riesgo de derrame cerebral")
+    st.caption("Pipeline: imputación, escalado, codificación y regresión logística con umbral ajustado.")
+    st.info(DISCLAIMER)
 
     data = load_data()
     st.write(f"Registros: {data.shape[0]} | Columnas: {data.shape[1]}")
@@ -144,16 +149,20 @@ def main():
         prob = model.predict_proba(sample_df)[:, 1][0]
         pred = int(prob >= THRESHOLD)
 
-        st.success(f"Probabilidad estimada: {prob*100:.1f}%")
+        st.success(f"Puntaje del modelo: {prob:.3f} (de 0 a 1)")
+        st.caption(
+            "El puntaje no es una probabilidad real: el modelo se entrena con pesos de clase balanceados, "
+            "que elevan los valores."
+        )
         if pred == 1:
-            st.warning(f"Clasificacion: ALTO riesgo (umbral {THRESHOLD})")
+            st.warning(f"Clasificación: ALTO riesgo (umbral {THRESHOLD})")
         else:
-            st.info(f"Clasificacion: BAJO riesgo (umbral {THRESHOLD})")
+            st.info(f"Clasificación: BAJO riesgo (umbral {THRESHOLD})")
 
         with st.expander("Ver entrada usada"):
-            st.json(sample)
+            st.json({k: None if pd.isna(v) else v for k, v in sample.items()})
 
-    st.subheader("Metricas de validacion (hold-out 20%)")
+    st.subheader("Métricas de validación (hold-out 20%)")
     st.write(
         {
             "accuracy": round(metrics["accuracy"], 3),
@@ -168,7 +177,7 @@ def main():
     with st.expander("Pesos de clase usados"):
         st.write(class_w)
 
-    st.caption("Entrena al arrancar con HealthAnalytics.csv; si actualizas el dataset, recarga la pagina.")
+    st.caption("Entrena al arrancar con HealthAnalytics.csv; si actualizas el dataset, recarga la página.")
 
 
 if __name__ == "__main__":
